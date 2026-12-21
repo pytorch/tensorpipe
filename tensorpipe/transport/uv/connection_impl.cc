@@ -37,6 +37,20 @@ ConnectionImpl::ConnectionImpl(
           std::move(id)),
       handle_(std::move(handle)) {}
 
+#ifdef __linux__
+ConnectionImpl::ConnectionImpl(
+    ConstructorToken token,
+    std::shared_ptr<ContextImpl> context,
+    std::string id,
+    Fd acceptedFd)
+    : ConnectionImplBoilerplate<ContextImpl, ListenerImpl, ConnectionImpl>(
+          token,
+          std::move(context),
+          std::move(id)),
+      handle_(context_->createHandle()),
+      acceptedFd_(std::move(acceptedFd)) {}
+#endif
+
 ConnectionImpl::ConnectionImpl(
     ConstructorToken token,
     std::shared_ptr<ContextImpl> context,
@@ -65,6 +79,18 @@ void ConnectionImpl::initImplFromLoop() {
   }
   handle_->armCloseCallbackFromLoop(
       [this]() { this->closeCallbackFromLoop(); });
+#ifdef __linux__
+  if (acceptedFd_.hasValue()) {
+    handle_->initFromLoop();
+    const int rv = uv_tcp_open(handle_->ptr(), acceptedFd_.fd());
+    if (rv < 0) {
+      acceptedFd_.reset();
+      setError(TP_CREATE_ERROR(UVError, rv));
+      return;
+    }
+    acceptedFd_.release(); // libuv now owns the socket.
+  }
+#endif
   handle_->armAllocCallbackFromLoop(
       [this](uv_buf_t* buf) { this->allocCallbackFromLoop(buf); });
   handle_->armReadCallbackFromLoop([this](ssize_t nread, const uv_buf_t* buf) {

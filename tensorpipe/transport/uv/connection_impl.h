@@ -13,6 +13,9 @@
 #include <memory>
 #include <string>
 
+#ifdef __linux__
+#include <tensorpipe/common/fd.h>
+#endif
 #include <tensorpipe/common/optional.h>
 #include <tensorpipe/common/stream_read_write_ops.h>
 #include <tensorpipe/transport/connection_impl_boilerplate.h>
@@ -37,6 +40,14 @@ class ConnectionImpl final : public ConnectionImplBoilerplate<
       std::shared_ptr<ContextImpl> context,
       std::string id,
       std::unique_ptr<TCPHandle> handle);
+
+#ifdef __linux__
+  ConnectionImpl(
+      ConstructorToken token,
+      std::shared_ptr<ContextImpl> context,
+      std::string id,
+      Fd acceptedFd);
+#endif
 
   // Create a connection that connects to the specified address.
   ConnectionImpl(
@@ -69,6 +80,9 @@ class ConnectionImpl final : public ConnectionImplBoilerplate<
 
   const std::unique_ptr<TCPHandle> handle_;
   optional<Sockaddr> sockaddr_;
+#ifdef __linux__
+  Fd acceptedFd_;
+#endif
 
   std::deque<StreamReadOperation> readOperations_;
   std::deque<StreamWriteOperation> writeOperations_;
