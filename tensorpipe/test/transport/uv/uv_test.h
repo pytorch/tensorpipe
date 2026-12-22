@@ -12,14 +12,23 @@
 #include <tensorpipe/transport/uv/factory.h>
 
 class UVTransportTestHelper : public TransportTestHelper {
+ public:
+  explicit UVTransportTestHelper(std::size_t numLoops = 1)
+      : numLoops_(numLoops) {}
+
  protected:
   std::shared_ptr<tensorpipe::transport::Context> getContextInternal()
       override {
-    return tensorpipe::transport::uv::create();
+    return numLoops_ == 1
+        ? tensorpipe::transport::uv::create()
+        : tensorpipe::transport::uv::createWithNumLoops(numLoops_);
   }
 
  public:
   std::string defaultAddr() override {
     return "127.0.0.1";
   }
+
+ private:
+  const std::size_t numLoops_;
 };

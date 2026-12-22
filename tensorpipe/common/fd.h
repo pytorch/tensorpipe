@@ -10,6 +10,7 @@
 
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 #include <unistd.h>
 
@@ -51,6 +52,10 @@ class Fd {
 
   bool hasValue() const {
     return fd_ >= 0;
+  }
+
+  int release() {
+    return std::exchange(fd_, -1);
   }
 
   void reset() {

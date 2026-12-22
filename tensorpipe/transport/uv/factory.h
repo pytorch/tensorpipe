@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <memory>
 
 #include <tensorpipe/transport/context.h>
@@ -17,6 +18,10 @@ namespace transport {
 namespace uv {
 
 std::shared_ptr<Context> create();
+
+// On Linux, distribute TCP connections across numLoops I/O threads. Each
+// connection remains on its assigned loop. The default transport uses one.
+std::shared_ptr<Context> createWithNumLoops(std::size_t numLoops);
 
 } // namespace uv
 } // namespace transport

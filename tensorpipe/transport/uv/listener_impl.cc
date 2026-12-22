@@ -8,6 +8,11 @@
 
 #include <tensorpipe/transport/uv/listener_impl.h>
 
+#ifdef __linux__
+#include <fcntl.h>
+#include <cerrno>
+#endif
+
 #include <tensorpipe/common/callback.h>
 #include <tensorpipe/common/error_macros.h>
 #include <tensorpipe/transport/uv/connection_impl.h>
@@ -73,6 +78,36 @@ void ListenerImpl::connectionCallbackFromLoop(int status) {
   TP_THROW_ASSERT_IF(context_->closed());
   connection->initFromLoop();
   handle_->acceptFromLoop(*connection);
+#ifdef __linux__
+  auto& destination = context_->nextAcceptContext();
+  if (&destination != context_.get()) {
+    // A libuv handle cannot move between loops. Duplicate the socket, close
+    // the temporary handle here, and enqueue its adoption on the target loop.
+    uv_os_fd_t acceptedFd;
+    int rv = uv_fileno(
+        reinterpret_cast<uv_handle_t*>(connection->ptr()), &acceptedFd);
+    int fd = -1;
+    if (rv == 0) {
+      do {
+        fd = ::fcntl(acceptedFd, F_DUPFD_CLOEXEC, 0);
+      } while (fd < 0 && errno == EINTR);
+      if (fd < 0) {
+        rv = uv_translate_sys_error(errno);
+      }
+    }
+    auto* handle = connection.release();
+    handle->armCloseCallbackFromLoop([handle]() { delete handle; });
+    handle->closeFromLoop();
+    if (rv < 0) {
+      setError(TP_CREATE_ERROR(UVError, rv));
+      return;
+    }
+    callback_.trigger(
+        Error::kSuccess,
+        createConnectionOnContext(destination.shared_from_this(), Fd(fd)));
+    return;
+  }
+#endif
   callback_.trigger(
       Error::kSuccess, createAndInitConnection(std::move(connection)));
 }

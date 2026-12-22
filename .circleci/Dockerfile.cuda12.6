@@ -1,0 +1,12 @@
+FROM nvidia/cuda:12.6.3-devel-ubuntu22.04
+
+RUN apt-get update && \
+        DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential ca-certificates curl
+
+COPY . /tensorpipe
+
+WORKDIR /tensorpipe
+
+RUN bash .circleci/install-cmake.sh
+
+ENV PATH="/root/.local/cmake/bin:${PATH}"

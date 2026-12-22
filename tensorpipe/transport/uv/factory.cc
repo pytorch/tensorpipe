@@ -18,8 +18,12 @@ namespace transport {
 namespace uv {
 
 std::shared_ptr<Context> create() {
+  return createWithNumLoops(1);
+}
+
+std::shared_ptr<Context> createWithNumLoops(std::size_t numLoops) {
   return std::make_shared<
-      ContextBoilerplate<ContextImpl, ListenerImpl, ConnectionImpl>>();
+      ContextBoilerplate<ContextImpl, ListenerImpl, ConnectionImpl>>(numLoops);
 }
 
 } // namespace uv

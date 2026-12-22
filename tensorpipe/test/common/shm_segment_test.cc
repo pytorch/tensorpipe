@@ -12,11 +12,72 @@
 #include <sys/eventfd.h>
 #include <sys/socket.h>
 
+#include <cerrno>
 #include <thread>
 
 #include <gtest/gtest.h>
 
 using namespace tensorpipe;
+
+#ifdef TP_TEST_WRAP_FALLOCATE
+namespace {
+
+thread_local int fallocateFailuresRemaining = 0;
+thread_local int fallocateError = 0;
+
+class ShmSegmentAllocationTest : public ::testing::Test {
+ protected:
+  void TearDown() override {
+    fallocateFailuresRemaining = 0;
+    fallocateError = 0;
+  }
+};
+
+} // namespace
+
+extern "C" int __real_fallocate(int fd, int mode, off_t offset, off_t length);
+
+extern "C" int __wrap_fallocate(int fd, int mode, off_t offset, off_t length) {
+  if (fallocateFailuresRemaining > 0) {
+    --fallocateFailuresRemaining;
+    errno = fallocateError;
+    return -1;
+  }
+  return __real_fallocate(fd, mode, offset, length);
+}
+
+TEST_F(ShmSegmentAllocationTest, RetriesInterruptedAllocation) {
+  fallocateFailuresRemaining = 2;
+  fallocateError = EINTR;
+
+  Error error;
+  ShmSegment segment;
+  int* value;
+  std::tie(error, segment, value) = ShmSegment::create<int>();
+
+  ASSERT_FALSE(error) << error.what();
+  EXPECT_EQ(fallocateFailuresRemaining, 0);
+  EXPECT_EQ(segment.getSize(), sizeof(int));
+  *value = 42;
+  EXPECT_EQ(*value, 42);
+}
+
+TEST_F(ShmSegmentAllocationTest, ReportsAllocationFailure) {
+  fallocateFailuresRemaining = 1;
+  fallocateError = ENOSPC;
+
+  Error error;
+  ShmSegment segment;
+  int* value;
+  std::tie(error, segment, value) = ShmSegment::create<int>();
+
+  ASSERT_TRUE(error);
+  ASSERT_TRUE(error.isOfType<SystemError>());
+  EXPECT_EQ(error.castToType<SystemError>()->errorCode(), ENOSPC);
+  EXPECT_EQ(fallocateFailuresRemaining, 0);
+}
+
+#endif // TP_TEST_WRAP_FALLOCATE
 
 // Same process produces and consumes share memory through different mappings.
 TEST(ShmSegment, SameProducerConsumer_Scalar) {

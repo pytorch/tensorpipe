@@ -1,5 +1,12 @@
 version: 2.1
 
+commands:
+  install_cmake:
+    steps:
+      - run:
+          name: Install CMake 3.28.6
+          command: bash .circleci/install-cmake.sh
+
 jobs:
   build:
     parameters:
@@ -18,9 +25,12 @@ jobs:
       cmake_args:
         type: string
         default: ""
+      c_flags:
+        type: string
+        default: "-Werror -Wno-deprecated-declarations"
       nproc:
         type: integer
-        default: 20
+        default: 2
     docker:
       - image: << parameters.docker_image >>
     steps:
@@ -29,7 +39,8 @@ jobs:
           name: Install apt packages
           command: |
             apt-get update
-            apt-get install -y git-core build-essential cmake << parameters.apt_get >>
+            apt-get install -y ca-certificates curl git-core build-essential << parameters.apt_get >>
+      - install_cmake
       - run:
           name: Initialize submodules
           command: |
@@ -41,7 +52,7 @@ jobs:
             mkdir build
             cd build
             cmake ../ \
-              -DCMAKE_C_FLAGS="-Werror -Wno-deprecated-declarations" \
+              -DCMAKE_C_FLAGS="<< parameters.c_flags >>" \
               -DCMAKE_CXX_FLAGS="-Werror -Wno-deprecated-declarations" \
               -DCMAKE_C_COMPILER=<< parameters.c_compiler >> \
               -DCMAKE_CXX_COMPILER=<< parameters.cxx_compiler >> \
@@ -61,6 +72,44 @@ jobs:
           command: |
             cd build
             make install
+  build_tsan:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+      - run:
+          name: Install apt packages
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y ca-certificates curl git-core build-essential gcc-9 g++-9 util-linux
+      - install_cmake
+      - run:
+          name: Initialize submodules
+          command: |
+            git submodule init
+            git submodule update
+      - run:
+          name: Build with ThreadSanitizer
+          command: |
+            cmake -S . -B build \
+              -DCMAKE_C_FLAGS="-Werror -Wno-deprecated-declarations -Wno-error=format-truncation" \
+              -DCMAKE_CXX_FLAGS="-Werror -Wno-deprecated-declarations" \
+              -DCMAKE_C_COMPILER=gcc-9 \
+              -DCMAKE_CXX_COMPILER=g++-9 \
+              -DTP_ENABLE_CMA=OFF \
+              -DTP_ENABLE_CUDA_IPC=OFF \
+              -DTP_ENABLE_IBV=OFF \
+              -DTP_BUILD_TESTING=ON \
+              -DSANITIZE=thread
+            cmake --build build --parallel 2
+      - run:
+          name: Test ThreadSanitizer with a fixed process address layout
+          command: |
+            setarch "$(uname -m)" -R ./build/tensorpipe/test/tensorpipe_test
+      - run:
+          name: Install
+          command: |
+            sudo cmake --install build
   build_gpu:
     parameters:
       cuda_version:
@@ -69,9 +118,9 @@ jobs:
         type: string
         default: ""
     machine:
-      resource_class: gpu.nvidia.small.multi
-      image: ubuntu-1604-cuda-10.1:201909-23
+      image: linux-cuda-12:default
       docker_layer_caching: true
+    resource_class: gpu.nvidia.small.multi
     steps:
       - checkout
       - run:
@@ -86,7 +135,7 @@ jobs:
               docker run --gpus all --pid=host tensorpipe sh -c "
                 mkdir build && cd build &&
                 cmake ../ \
-                  -DCMAKE_C_FLAGS=\"-Werror -Wno-deprecated-declarations\" \
+                  -DCMAKE_C_FLAGS=\"-Werror -Wno-deprecated-declarations -Wno-error=format-truncation\" \
                   -DCMAKE_CXX_FLAGS=\"-Werror -Wno-deprecated-declarations\" \
                   -DCUDA_NVCC_FLAGS=\"-gencode arch=compute_61,code=sm_61\" \
                   -DTP_ENABLE_SHM=OFF \
@@ -95,7 +144,7 @@ jobs:
                   -DTP_ENABLE_CUDA_IPC=ON \
                   -DTP_ENABLE_IBV=OFF \
                   -DTP_BUILD_TESTING=ON &&
-                make -j20 &&
+                make -j4 &&
                 ./tensorpipe/test/tensorpipe_test --gtest_filter='-<< parameters.exclude_tests >>' &&
                 make install"
   bare_metal:
@@ -117,7 +166,7 @@ jobs:
         default: ""
       nproc:
         type: integer
-        default: 20
+        default: 2
     machine:
       image: << parameters.image >>
     steps:
@@ -126,7 +175,8 @@ jobs:
           name: Install apt packages
           command: |
             sudo apt-get update
-            sudo apt-get install -y git-core build-essential cmake libibverbs1 rdma-core linux-modules-extra-$(uname -r) << parameters.apt_get >>
+            sudo apt-get install -y ca-certificates curl git-core build-essential libibverbs-dev rdma-core linux-modules-extra-$(uname -r) << parameters.apt_get >>
+      - install_cmake
       - run:
           name: Initialize submodules
           command: |
@@ -138,7 +188,7 @@ jobs:
             mkdir build
             cd build
             cmake ../ \
-              -DCMAKE_C_FLAGS="-Werror -Wno-deprecated-declarations" \
+              -DCMAKE_C_FLAGS="-Werror -Wno-deprecated-declarations -Wno-error=format-truncation" \
               -DCMAKE_CXX_FLAGS="-Werror -Wno-deprecated-declarations" \
               -DCMAKE_C_COMPILER=<< parameters.c_compiler >> \
               -DCMAKE_CXX_COMPILER=<< parameters.cxx_compiler >> \
@@ -152,6 +202,7 @@ jobs:
           command: |
             # Find the name of the first non-loopback IP interface
             INTERFACE_NAME=$(ip link | grep '^2: ' | sed -re 's/2: ([a-z0-9]+): .*/\1/')
+            sudo modprobe rdma_rxe
             sudo rdma link add rxe0 type rxe netdev $INTERFACE_NAME
       - run:
           name: Test
@@ -169,13 +220,11 @@ jobs:
             sudo make install
   build_osx:
     macos:
-      xcode: 12.4.0
+      xcode: 16.4.0
+    resource_class: m4pro.medium
     steps:
       - checkout
-      - run:
-          name: Install homebrew packages
-          command: |
-            brew install cmake
+      - install_cmake
       - run:
           name: Initialize submodules
           command: |
@@ -190,7 +239,7 @@ jobs:
               -DCMAKE_C_FLAGS="-Werror -Wno-deprecated-declarations" \
               -DCMAKE_CXX_FLAGS="-Werror -Wno-deprecated-declarations" \
               -DTP_BUILD_TESTING=ON
-            make -j
+            make -j4
       - run:
           name: Test
           command: |
@@ -200,7 +249,7 @@ jobs:
           name: Install
           command: |
             cd build
-            make install
+            sudo make install
   python:
     parameters:
       docker_image:
@@ -217,7 +266,8 @@ jobs:
           name: Install apt packages
           command: |
             apt-get update
-            apt-get install -y git-core build-essential cmake python3-dev python3-venv << parameters.apt_get >>
+            apt-get install -y ca-certificates curl git-core build-essential python3-dev python3-venv << parameters.apt_get >>
+      - install_cmake
       - run:
           name: Initialize submodules
           command: |
@@ -261,11 +311,12 @@ workflows:
   build:
     jobs:
       - build:
-          name: gcc5
-          docker_image: ubuntu:18.04
-          apt_get: "gcc-5 g++-5"
-          c_compiler: gcc-5
-          cxx_compiler: g++-5
+          name: gcc9
+          docker_image: ubuntu:20.04
+          apt_get: "gcc-9 g++-9"
+          c_compiler: gcc-9
+          cxx_compiler: g++-9
+          c_flags: "-Werror -Wno-deprecated-declarations -Wno-error=format-truncation"
       - build:
           name: gcc7
           docker_image: ubuntu:18.04
@@ -285,50 +336,26 @@ workflows:
           c_compiler: gcc-7
           cxx_compiler: g++-7
           cmake_args: -DSANITIZE=address
-      - build:
-          name: gcc7-tsan
-          docker_image: ubuntu:18.04
-          apt_get: "gcc-7 g++-7"
-          c_compiler: gcc-7
-          cxx_compiler: g++-7
-          cmake_args: -DSANITIZE=thread
+      - build_tsan:
+          name: gcc9-tsan
       - bare_metal:
           name: bare-metal
-          image: ubuntu-2004:202008-01
-          apt_get: "gcc-7 g++-7"
-          c_compiler: gcc-7
-          cxx_compiler: g++-7
+          image: ubuntu-2204:current
+          apt_get: "gcc-9 g++-9"
+          c_compiler: gcc-9
+          cxx_compiler: g++-9
       - build_gpu:
-          name: GPU (CUDA 9.2)
-          cuda_version: "9.2"
+          name: GPU (CUDA 11.8)
+          cuda_version: "11.8"
           # Excluding CudaGdr for lack of InfiniBand hardware, and CudaIpc on
           # multi GPU for lack of p2p capabilities.
           exclude_tests: "CudaGdr*:CudaIpc/CudaMultiGPUChannelTestSuite*"
       - build_gpu:
-          name: GPU (CUDA 10.1)
-          cuda_version: "10.1"
+          name: GPU (CUDA 12.6)
+          cuda_version: "12.6"
           # Excluding CudaGdr for lack of InfiniBand hardware, and CudaIpc on
           # multi GPU for lack of p2p capabilities.
           exclude_tests: "CudaGdr*:CudaIpc/CudaMultiGPUChannelTestSuite*"
-      - build_gpu:
-          name: GPU (CUDA 10.2)
-          cuda_version: "10.2"
-          # Excluding CudaGdr for lack of InfiniBand hardware, and CudaIpc on
-          # multi GPU for lack of p2p capabilities.
-          exclude_tests: "CudaGdr*:CudaIpc/CudaMultiGPUChannelTestSuite*"
-      - build_gpu:
-          name: GPU (CUDA 11.0)
-          cuda_version: "11.0"
-          # Excluding CudaGdr for lack of InfiniBand hardware, and CudaIpc on
-          # multi GPU for lack of p2p capabilities.
-          exclude_tests: "CudaGdr*:CudaIpc/CudaMultiGPUChannelTestSuite*"
-      - build_gpu:
-          name: GPU (CUDA 11.1)
-          cuda_version: "11.1"
-          # Excluding CudaGdr for lack of InfiniBand hardware, and CudaIpc on
-          # multi GPU for lack of p2p capabilities, and CudaBasic/CudaMultiGPUChannelTestSuite.SendAcrossNonDefaultDevices/0
-          # because it does not work with CUDA 11.1 (cf. https://github.com/pytorch/tensorpipe/issues/368).
-          exclude_tests: "CudaGdr*:CudaIpc/CudaMultiGPUChannelTestSuite*:CudaBasic/CudaMultiGPUChannelTestSuite.SendAcrossNonDefaultDevices/0"
       - build_osx:
           name: OSX
       - python:

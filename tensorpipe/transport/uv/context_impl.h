@@ -8,10 +8,13 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include <tensorpipe/common/error.h>
 #include <tensorpipe/transport/context_impl_boilerplate.h>
@@ -28,9 +31,14 @@ class ListenerImpl;
 class ContextImpl final
     : public ContextImplBoilerplate<ContextImpl, ListenerImpl, ConnectionImpl> {
  public:
-  static std::shared_ptr<ContextImpl> create();
+  static std::shared_ptr<ContextImpl> create(std::size_t numLoops);
 
   ContextImpl();
+
+  std::shared_ptr<Connection> connect(std::string addr);
+  void setId(std::string id);
+
+  ContextImpl& nextAcceptContext();
 
   // Implement the DeferredExecutor interface.
   bool inLoop() const override;
@@ -44,7 +52,13 @@ class ContextImpl final
   void joinImpl() override;
 
  private:
+  ContextImpl& contextFor(std::size_t index);
+
   Loop loop_;
+  // Only the primary context owns other contexts and creates listeners.
+  std::vector<std::shared_ptr<ContextImpl>> workers_;
+  std::atomic<std::size_t> nextConnectLoop_{0};
+  std::size_t nextAcceptLoop_{0};
 };
 
 } // namespace uv
