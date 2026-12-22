@@ -16,17 +16,16 @@ set -eo pipefail
 DOCKER_IMAGE=cimg/base:2024.01@sha256:ec89f18df94c933b1f4a3dc05616759d5fc39e5a48a75cf9ad85f88a39179074
 
 
-echo "Both endpoints in same vanilla container"
-# This is not supposed to work, as Docker by default has a seccomp-bpf rule that
-# blocks the process_vm_readv syscall.
-# See https://jvns.ca/blog/2020/04/29/why-strace-doesnt-work-in-docker/
-# and https://docs.docker.com/engine/security/seccomp/
+echo "Both endpoints in same container, process_vm_readv blocked by seccomp-bpf"
+# Modern Docker defaults may allow this syscall. Deny it explicitly so this
+# negative test does not depend on the daemon's default seccomp profile.
 
 TEMPDIR=$(mktemp --directory)
 chmod ugo+rwx "$TEMPDIR"
 echo "Using $TEMPDIR for staging data"
 
 docker run \
+  --security-opt "seccomp=$(pwd)/tensorpipe/test/channel/cma/seccomp_deny_process_vm_readv.json" \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   "$DOCKER_IMAGE" \

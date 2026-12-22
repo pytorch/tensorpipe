@@ -66,6 +66,9 @@ CMA Docker autodetection tests use a digest-pinned Ubuntu 22.04 runtime
 (`cimg/base:2024.01`) to match the Linux host's glibc and libstdc++.
 Update this runtime alongside the bare-metal build image. Probe startup
 failures terminate the tests instead of waiting indefinitely for a socket.
+The syscall-denial scenario uses a test-only seccomp profile that returns
+`EPERM` for `process_vm_readv`, rather than assuming Docker blocks it by
+default. The remaining scenarios and their expected results are unchanged.
 
 CUDA context assertions query process-local primary-context state rather
 than NVML's process list, and account for CUDA 12 eagerly initializing
