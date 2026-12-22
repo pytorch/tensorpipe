@@ -42,34 +42,24 @@ class NullPointerTest : public ClientServerChannelTestCase {
 
 CHANNEL_TEST(CpuChannelTestSuite, NullPointer);
 
-// This test wants to make sure that the "heavy lifting" of copying data isn't
-// performed inline inside the recv method as that would make the user-facing
-// read method of the pipe blocking.
-// However, since we can't really check that behavior, we'll check a highly
-// correlated one: that the recv callback isn't called inline from within the
-// recv method. We do so by having that behavior cause a deadlock.
-class CallbacksAreDeferredTest : public ClientServerChannelTestCase {
+// An on-demand executor may drain completed callbacks before the API returns.
+// Gate the payload on recv returning instead of blocking callbacks with a
+// mutex.
+class RecvDoesNotBlockWaitingForDataTest : public ClientServerChannelTestCase {
   static constexpr auto kDataSize = 256;
 
  public:
   void server(std::shared_ptr<Channel> channel) override {
+    EXPECT_EQ(this->peers_->recv(PeerGroup::kServer), "recv posted");
+
     // Initialize with sequential values.
     std::vector<uint8_t> data(kDataSize);
     std::iota(data.begin(), data.end(), 0);
 
     // Perform send and wait for completion.
-    std::promise<Error> sendPromise;
-    auto mutex = std::make_shared<std::mutex>();
-    std::unique_lock<std::mutex> callerLock(*mutex);
-    channel->send(
-        CpuBuffer{.ptr = data.data()},
-        kDataSize,
-        [&sendPromise, mutex](const Error& error) {
-          std::unique_lock<std::mutex> calleeLock(*mutex);
-          sendPromise.set_value(error);
-        });
-    callerLock.unlock();
-    Error sendError = sendPromise.get_future().get();
+    auto sendFuture =
+        sendWithFuture(channel, CpuBuffer{.ptr = data.data()}, kDataSize);
+    Error sendError = sendFuture.get();
     EXPECT_FALSE(sendError) << sendError.what();
 
     this->peers_->done(PeerGroup::kServer);
@@ -82,18 +72,10 @@ class CallbacksAreDeferredTest : public ClientServerChannelTestCase {
     std::fill(data.begin(), data.end(), 0);
 
     // Perform recv and wait for completion.
-    std::promise<Error> recvPromise;
-    std::mutex mutex;
-    std::unique_lock<std::mutex> callerLock(mutex);
-    channel->recv(
-        CpuBuffer{.ptr = data.data()},
-        kDataSize,
-        [&recvPromise, &mutex](const Error& error) {
-          std::unique_lock<std::mutex> calleeLock(mutex);
-          recvPromise.set_value(error);
-        });
-    callerLock.unlock();
-    Error recvError = recvPromise.get_future().get();
+    auto recvFuture =
+        recvWithFuture(channel, CpuBuffer{.ptr = data.data()}, kDataSize);
+    this->peers_->send(PeerGroup::kServer, "recv posted");
+    Error recvError = recvFuture.get();
     EXPECT_FALSE(recvError) << recvError.what();
 
     // Validate contents of vector.
@@ -106,4 +88,4 @@ class CallbacksAreDeferredTest : public ClientServerChannelTestCase {
   }
 };
 
-CHANNEL_TEST(CpuChannelTestSuite, CallbacksAreDeferred);
+CHANNEL_TEST(CpuChannelTestSuite, RecvDoesNotBlockWaitingForData);

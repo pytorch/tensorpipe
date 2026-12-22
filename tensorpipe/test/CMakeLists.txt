@@ -115,6 +115,12 @@ list(APPEND TP_TEST_LINK_LIBRARIES
 
 add_executable(tensorpipe_test ${TP_TEST_SRCS})
 
+if(TP_ENABLE_SHM AND NOT BUILD_SHARED_LIBS)
+  # Linker wrapping only intercepts calls linked into the executable itself.
+  target_link_options(tensorpipe_test PRIVATE "-Wl,--wrap=fallocate")
+  target_compile_definitions(tensorpipe_test PRIVATE TP_TEST_WRAP_FALLOCATE)
+endif()
+
 # Add all the dependent link libraries to the tensorpipe_test target
 target_link_libraries(tensorpipe_test PRIVATE ${TP_TEST_LINK_LIBRARIES})
 target_include_directories(tensorpipe_test PUBLIC ${TP_TEST_INCLUDE_DIRS})

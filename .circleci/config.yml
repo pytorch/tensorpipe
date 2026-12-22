@@ -72,6 +72,44 @@ jobs:
           command: |
             cd build
             make install
+  build_tsan:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+      - run:
+          name: Install apt packages
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y ca-certificates curl git-core build-essential gcc-9 g++-9 util-linux
+      - install_cmake
+      - run:
+          name: Initialize submodules
+          command: |
+            git submodule init
+            git submodule update
+      - run:
+          name: Build with ThreadSanitizer
+          command: |
+            cmake -S . -B build \
+              -DCMAKE_C_FLAGS="-Werror -Wno-deprecated-declarations -Wno-error=format-truncation" \
+              -DCMAKE_CXX_FLAGS="-Werror -Wno-deprecated-declarations" \
+              -DCMAKE_C_COMPILER=gcc-9 \
+              -DCMAKE_CXX_COMPILER=g++-9 \
+              -DTP_ENABLE_CMA=OFF \
+              -DTP_ENABLE_CUDA_IPC=OFF \
+              -DTP_ENABLE_IBV=OFF \
+              -DTP_BUILD_TESTING=ON \
+              -DSANITIZE=thread
+            cmake --build build --parallel 2
+      - run:
+          name: Test ThreadSanitizer with a fixed process address layout
+          command: |
+            setarch "$(uname -m)" -R ./build/tensorpipe/test/tensorpipe_test
+      - run:
+          name: Install
+          command: |
+            sudo cmake --install build
   build_gpu:
     parameters:
       cuda_version:
@@ -298,13 +336,8 @@ workflows:
           c_compiler: gcc-7
           cxx_compiler: g++-7
           cmake_args: -DSANITIZE=address
-      - build:
-          name: gcc7-tsan
-          docker_image: ubuntu:18.04
-          apt_get: "gcc-7 g++-7"
-          c_compiler: gcc-7
-          cxx_compiler: g++-7
-          cmake_args: -DSANITIZE=thread
+      - build_tsan:
+          name: gcc9-tsan
       - bare_metal:
           name: bare-metal
           image: ubuntu-2204:current

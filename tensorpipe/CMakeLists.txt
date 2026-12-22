@@ -179,14 +179,6 @@ endif()
 configure_file(config.h.in config.h)
 
 
-## Libnop
-
-# We should keep libnop headers private as they should not be exposed to downstream users,
-# but they're currently transitively included by tensorpipe/transport/connection.h (which
-# is still unclear whether it should be a public or private header).
-list(APPEND TP_INCLUDE_DIRS $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/libnop/include>)
-
-
 ## Target
 
 # Add the tensorpipe library target
@@ -200,6 +192,9 @@ endif()
 # Add all the link libraries and include directories to the tensorpipe target and keeping the link PUBLIC
 target_link_libraries(tensorpipe PRIVATE ${TP_LINK_LIBRARIES})
 target_include_directories(tensorpipe PUBLIC ${TP_INCLUDE_DIRS})
+# Libnop is transitively exposed by the public connection header.
+target_include_directories(tensorpipe SYSTEM PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/libnop/include>)
 
 
 ## Install

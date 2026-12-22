@@ -128,7 +128,10 @@ std::tuple<Error, ShmSegment> ShmSegment::alloc(size_t byteSize) {
 
   // grow size to contain byte_size bytes.
   off_t len = static_cast<off_t>(byteSize);
-  int ret = ::fallocate(fd.fd(), 0, 0, len);
+  int ret;
+  do {
+    ret = ::fallocate(fd.fd(), 0, 0, len);
+  } while (ret < 0 && errno == EINTR);
   if (ret < 0) {
     return std::make_tuple(
         TP_CREATE_ERROR(SystemError, "fallocate", errno), ShmSegment());
