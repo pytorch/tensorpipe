@@ -1,5 +1,23 @@
 version: 2.1
 
+commands:
+  install_cmake:
+    steps:
+      - run:
+          name: Install CMake 3.28.6
+          command: |
+            archive=cmake-3.28.6-linux-x86_64.tar.gz
+            tmp_dir=$(mktemp -d)
+            trap 'rm -f "$tmp_dir/$archive"; rmdir "$tmp_dir"' EXIT
+            curl --fail --location --silent --show-error --retry 3 \
+              "https://github.com/Kitware/CMake/releases/download/v3.28.6/$archive" \
+              --output "$tmp_dir/$archive"
+            (cd "$tmp_dir" && echo "931e3c0d546ee03ca72bb147ccd9b49e3b6252f765f66bf21b9d165519940458  $archive" | sha256sum --check)
+            mkdir -p "$HOME/.local/cmake"
+            tar -xzf "$tmp_dir/$archive" -C "$HOME/.local/cmake" --strip-components=1
+            echo 'export PATH="$HOME/.local/cmake/bin:$PATH"' >> "$BASH_ENV"
+            "$HOME/.local/cmake/bin/cmake" --version
+
 jobs:
   build:
     parameters:
@@ -29,7 +47,8 @@ jobs:
           name: Install apt packages
           command: |
             apt-get update
-            apt-get install -y git-core build-essential cmake << parameters.apt_get >>
+            apt-get install -y ca-certificates curl git-core build-essential << parameters.apt_get >>
+      - install_cmake
       - run:
           name: Initialize submodules
           command: |
@@ -217,7 +236,8 @@ jobs:
           name: Install apt packages
           command: |
             apt-get update
-            apt-get install -y git-core build-essential cmake python3-dev python3-venv << parameters.apt_get >>
+            apt-get install -y ca-certificates curl git-core build-essential python3-dev python3-venv << parameters.apt_get >>
+      - install_cmake
       - run:
           name: Initialize submodules
           command: |

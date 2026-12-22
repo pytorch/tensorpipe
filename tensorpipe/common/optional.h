@@ -4,8 +4,7 @@
 
 namespace tensorpipe {
 
-using std::optional;
 using std::nullopt;
+using std::optional;
 
 } // namespace tensorpipe
-
