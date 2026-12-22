@@ -48,6 +48,9 @@ class NoDevicesError final : public BaseError {
   _(deviceGet, cuDeviceGet, (CUdevice*, int))                   \
   _(deviceGetCount, cuDeviceGetCount, (int*))                   \
   _(deviceGetUuid, cuDeviceGetUuid, (CUuuid*, CUdevice))        \
+  _(devicePrimaryCtxGetState,                                   \
+    cuDevicePrimaryCtxGetState,                                 \
+    (CUdevice, unsigned int*, int*))                            \
   _(getErrorName, cuGetErrorName, (CUresult, const char**))     \
   _(getErrorString, cuGetErrorString, (CUresult, const char**)) \
   _(init, cuInit, (unsigned int))                               \

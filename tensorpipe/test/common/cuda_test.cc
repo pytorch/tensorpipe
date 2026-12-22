@@ -27,6 +27,32 @@ tensorpipe::CudaLib getCudaLib() {
 
 } // namespace
 
+TEST(Cuda, PrimaryContextState) {
+  if (TestEnvironment::numCudaDevices() < 2) {
+    GTEST_SKIP() << "Skipping test requiring >=2 CUDA devices.";
+  }
+
+  ForkedThreadPeerGroup pg;
+  pg.spawn(
+      []() {
+        auto cudaLib = getCudaLib();
+        CUdevice device;
+        TP_CUDA_DRIVER_CHECK(cudaLib, cudaLib.deviceGet(&device, 1));
+        unsigned int flags;
+        int active;
+        TP_CUDA_DRIVER_CHECK(
+            cudaLib, cudaLib.devicePrimaryCtxGetState(device, &flags, &active));
+        EXPECT_EQ(active, 0);
+
+        TP_CUDA_CHECK(cudaSetDevice(1));
+        TP_CUDA_CHECK(cudaFree(nullptr));
+        TP_CUDA_DRIVER_CHECK(
+            cudaLib, cudaLib.devicePrimaryCtxGetState(device, &flags, &active));
+        EXPECT_NE(active, 0);
+      },
+      []() {});
+}
+
 // This tests whether we can retrieve the index of the device on which a pointer
 // resides under "normal" circumstances (in the same context where it was
 // allocated, or in a "fresh" thread).
