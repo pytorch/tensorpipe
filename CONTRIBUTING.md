@@ -62,6 +62,11 @@ with the bundled GoogleTest's minimum CMake version. GNU C builds on the
 updated images retain the vendored libuv format-truncation warning
 without treating it as an error; C++ warnings remain errors.
 
+CMA Docker autodetection tests use a digest-pinned Ubuntu 22.04 runtime
+(`cimg/base:2024.01`) to match the Linux host's glibc and libstdc++.
+Update this runtime alongside the bare-metal build image. Probe startup
+failures terminate the tests instead of waiting indefinitely for a socket.
+
 CUDA context assertions query process-local primary-context state rather
 than NVML's process list, and account for CUDA 12 eagerly initializing
 device 0 when a device guard restores it.

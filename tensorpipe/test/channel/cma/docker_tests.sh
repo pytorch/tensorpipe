@@ -12,6 +12,9 @@
 
 set -eo pipefail
 
+# Match the Ubuntu 22.04 host that builds the probe.
+DOCKER_IMAGE=cimg/base:2024.01@sha256:ec89f18df94c933b1f4a3dc05616759d5fc39e5a48a75cf9ad85f88a39179074
+
 
 echo "Both endpoints in same vanilla container"
 # This is not supposed to work, as Docker by default has a seccomp-bpf rule that
@@ -26,14 +29,17 @@ echo "Using $TEMPDIR for staging data"
 docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json & \
   probe1_pid=$!; \
-  while [ ! -S /tmp/report/socket ]; do sleep 0.1; done; \
+  while [ ! -S /tmp/report/socket ]; do \
+    kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }; \
+    sleep 0.1; \
+  done; \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -58,14 +64,17 @@ docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --security-opt seccomp=unconfined \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json & \
   probe1_pid=$!; \
-  while [ ! -S /tmp/report/socket ]; do sleep 0.1; done; \
+  while [ ! -S /tmp/report/socket ]; do \
+    kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }; \
+    sleep 0.1; \
+  done; \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -91,14 +100,17 @@ docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --cap-add SYS_PTRACE \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json & \
   probe1_pid=$!; \
-  while [ ! -S /tmp/report/socket ]; do sleep 0.1; done; \
+  while [ ! -S /tmp/report/socket ]; do \
+    kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }; \
+    sleep 0.1; \
+  done; \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -124,14 +136,17 @@ docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --privileged \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json & \
   probe1_pid=$!; \
-  while [ ! -S /tmp/report/socket ]; do sleep 0.1; done; \
+  while [ ! -S /tmp/report/socket ]; do \
+    kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }; \
+    sleep 0.1; \
+  done; \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -162,14 +177,17 @@ docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --security-opt seccomp=unconfined \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json & \
   probe1_pid=$!; \
-  while [ ! -S /tmp/report/socket ]; do sleep 0.1; done; \
+  while [ ! -S /tmp/report/socket ]; do \
+    kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }; \
+    sleep 0.1; \
+  done; \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -206,20 +224,23 @@ docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --security-opt seccomp=unconfined \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json' &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --security-opt seccomp=unconfined \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -250,22 +271,25 @@ docker run \
   --security-opt seccomp=unconfined \
   --pid host \
   --userns host \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json' &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --security-opt seccomp=unconfined \
   --pid host \
   --userns host \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -291,21 +315,24 @@ docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --privileged \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json' &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 docker run \
   --volume "$TEMPDIR:/tmp/report" \
   --volume "$(pwd)/build:/tmp/build" \
   --pid "container:$(cat "$TEMPDIR/probe1_container_id")" \
   --privileged \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   1 /tmp/report/socket \
@@ -336,14 +363,17 @@ docker run \
   --security-opt seccomp=unconfined \
   --security-opt apparmor=unconfined \
   --user "$(id -u):$(id -g)" \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json' &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 sudo chmod ugo+rwx "$TEMPDIR"/socket
 TP_VERBOSE_LOGGING=5 \
   "$(pwd)/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe" \
@@ -373,14 +403,17 @@ docker run \
   --pid host \
   --userns host \
   --user "$(id -u):$(id -g)" \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json' &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 sudo chmod ugo+rwx "$TEMPDIR"/socket
 TP_VERBOSE_LOGGING=5 \
   "$(pwd)/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe" \
@@ -410,14 +443,17 @@ docker run \
   --pid host \
   --user "$(id -u):$(id -g)" \
   --privileged \
-  cimg/base:2020.01 \
-  sh -c ' \
+  "$DOCKER_IMAGE" \
+  sh -ec ' \
   TP_VERBOSE_LOGGING=5 \
   /tmp/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe \
   0 /tmp/report/socket \
   > /tmp/report/probe1_report.json' &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 sudo chmod ugo+rwx "$TEMPDIR"/socket
 TP_VERBOSE_LOGGING=5 \
   "$(pwd)/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe" \
@@ -444,7 +480,10 @@ TP_VERBOSE_LOGGING=5 \
   0 "$TEMPDIR/socket" \
   > "$TEMPDIR/probe1_report.json" &
 probe1_pid=$!
-while [ ! -S "$TEMPDIR/socket" ]; do sleep 0.1; done
+while [ ! -S "$TEMPDIR/socket" ]; do
+  kill -0 "$probe1_pid" || { wait "$probe1_pid"; exit 1; }
+  sleep 0.1
+done
 TP_VERBOSE_LOGGING=5 \
   "$(pwd)/build/tensorpipe/test/channel/cma/tensorpipe_channel_cma_probe" \
   1 "$TEMPDIR/socket" \
