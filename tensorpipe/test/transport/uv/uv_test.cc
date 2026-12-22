@@ -123,10 +123,12 @@ TEST(UvMultiLoop, KeepsConnectionsOnAssignedLoopsAndJoinsPendingReads) {
       }
     }
     EXPECT_EQ(
-        std::set<std::thread::id>(readThreads.begin(), readThreads.end()).size(),
+        std::set<std::thread::id>(readThreads.begin(), readThreads.end())
+            .size(),
         kLoops);
     EXPECT_EQ(
-        std::set<std::thread::id>(writeThreads.begin(), writeThreads.end()).size(),
+        std::set<std::thread::id>(writeThreads.begin(), writeThreads.end())
+            .size(),
         clientLoops);
     for (std::size_t i = 0; i < kConnections; ++i) {
       EXPECT_EQ(readThreads[i], readThreads[i % kLoops]);
@@ -136,11 +138,10 @@ TEST(UvMultiLoop, KeepsConnectionsOnAssignedLoopsAndJoinsPendingReads) {
     std::vector<std::future<Error>> pendingReads;
     for (const auto& connection : incoming) {
       auto completion = makeCompletion<Error>();
-      connection->read(
-          [promise = completion.first](
-              const Error& error, const void*, std::size_t) {
-            promise->set_value(error);
-          });
+      connection->read([promise = completion.first](
+                           const Error& error, const void*, std::size_t) {
+        promise->set_value(error);
+      });
       pendingReads.push_back(std::move(completion.second));
     }
     server->join();

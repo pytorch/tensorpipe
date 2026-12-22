@@ -9,8 +9,8 @@
 #include <tensorpipe/transport/uv/listener_impl.h>
 
 #ifdef __linux__
-#include <cerrno>
 #include <fcntl.h>
+#include <cerrno>
 #endif
 
 #include <tensorpipe/common/callback.h>

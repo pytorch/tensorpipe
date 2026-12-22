@@ -231,7 +231,8 @@ std::shared_ptr<Connection> ListenerImplBoilerplate<TCtx, TList, TConn>::
   std::string connectionId = id_ + ".c" + std::to_string(connectionCounter_++);
   TP_VLOG(7) << "Listener " << id_ << " is opening connection " << connectionId;
   return std::make_shared<ConnectionBoilerplate<TCtx, TList, TConn>>(
-      typename ConnectionImplBoilerplate<TCtx, TList, TConn>::ConstructorToken(),
+      typename ConnectionImplBoilerplate<TCtx, TList, TConn>::
+          ConstructorToken(),
       std::move(context),
       std::move(connectionId),
       std::forward<Args>(args)...);
